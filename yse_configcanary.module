@@ -1,0 +1,115 @@
+<?php
+
+/**
+ * @file
+ * Config Canary module file.
+ *
+ * Provides configuration change detection and notification functionality.
+ */
+
+use Drupal\Core\Config\ConfigImporterException;
+use Drupal\yse_configcanary\Service\ConfigStatusManager;
+use Drupal\yse_configcanary\Service\NotificationService;
+
+/**
+ * Implements hook_cron().
+ */
+function yse_configcanary_cron(): void {
+  $config = \Drupal::config('yse_configcanary.settings');
+  $discovery_mode = $config->get('discovery_mode');
+
+  // Only run if cron-based discovery is enabled.
+  if ($discovery_mode !== 'cron') {
+    return;
+  }
+
+  $last_check = \Drupal::state()->get('yse_configcanary.last_config_check', 0);
+  $current_time = time();
+
+  // Run once per day (86400 seconds).
+  if ($current_time - $last_check > 86400) {
+    $status_manager = \Drupal::service('yse_configcanary.status_manager');
+    $notification_service = \Drupal::service('yse_configcanary.notification_service');
+    yse_configcanary_check_config_changes($status_manager, $notification_service);
+    \Drupal::state()->set('yse_configcanary.last_config_check', $current_time);
+  }
+}
+
+/**
+ * Check for configuration changes between active and sync directories.
+ *
+ * @param \Drupal\yse_configcanary\Service\ConfigStatusManager $status_manager
+ *   The configuration status manager service.
+ * @param \Drupal\yse_configcanary\Service\NotificationService $notification_service
+ *   The notification service.
+ */
+function yse_configcanary_check_config_changes(
+  ConfigStatusManager $status_manager,
+  NotificationService $notification_service
+): void {
+  try {
+    $config = \Drupal::config('yse_configcanary.settings');
+    $status_folder = $config->get('status_folder_path');
+
+    if (empty($status_folder)) {
+      \Drupal::logger('yse_configcanary')->warning(
+        'Status folder path is not configured.'
+      );
+      return;
+    }
+
+    $config_storage = \Drupal::service('config.storage');
+    $config_storage_sync = \Drupal::service('config.storage.sync');
+    $event_dispatcher = \Drupal::service('event_dispatcher');
+    $config_manager = \Drupal::service('config.manager');
+
+    // Create the config importer.
+    $config_importer = new \Drupal\Core\Config\ConfigImporter(
+      $config_storage_sync,
+      $config_storage,
+      $event_dispatcher,
+      $config_manager
+    );
+
+    // Get the storage comparer to check for changes.
+    $storage_comparer = $config_importer->getStorageComparer();
+
+    // Check if there are any changes.
+    if ($storage_comparer->hasChanges()) {
+      $changes = $storage_comparer->getChanges();
+
+      // Write status files for all changes.
+      foreach ($changes as $change_type => $config_names) {
+        foreach ($config_names as $config_name) {
+          if ($change_type === 'delete') {
+            // For deletions, mark the local status file as deleted.
+            $status_manager->markDeletedLocally($config_name, $status_folder);
+          } else {
+            // For creates or updates, write the current version from storage.
+            $config_data = $config_storage->read($config_name);
+            if ($config_data) {
+              $status_manager->writeStatusFile(
+                $config_name,
+                $config_data,
+                $status_folder
+              );
+            }
+          }
+        }
+      }
+
+      // Send notifications for all changes.
+      $notification_service->notify($changes);
+    }
+  } catch (ConfigImporterException $e) {
+    \Drupal::logger('yse_configcanary')->error(
+      'Error checking config status: @message',
+      ['@message' => $e->getMessage()]
+    );
+  } catch (\Exception $e) {
+    \Drupal::logger('yse_configcanary')->error(
+      'Unexpected error checking config status: @message',
+      ['@message' => $e->getMessage()]
+    );
+  }
+}

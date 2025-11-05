@@ -1,0 +1,7 @@
+yse_configcanary.config_status_check:
+  path: '/admin/config/development/config-status-check'
+  defaults:
+    _form: '\Drupal\yse_configcanary\Form\ConfigStatusCheckForm'
+    _title: 'Config Canary Settings'
+  requirements:
+    _permission: 'administer site configuration'

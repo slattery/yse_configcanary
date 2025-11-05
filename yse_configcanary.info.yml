@@ -1,0 +1,8 @@
+name: Config Canary
+description: Checks for configuration changes and sends email notifications and webhook calls. Supports cron-based or event subscriber-based discovery.
+type: module
+core_version_requirement: ^10 || ^11
+dependencies:
+  - drupal:config
+package: Yale School of the Environment
+author: Yale School of the Environment

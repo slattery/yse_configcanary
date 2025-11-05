@@ -1,0 +1,28 @@
+services:
+  yse_configcanary.status_manager:
+    class: Drupal\yse_configcanary\Service\ConfigStatusManager
+    arguments:
+      - '@file_system'
+      - '@config.factory'
+      - '@logger.channel.yse_configcanary'
+
+  yse_configcanary.notification_service:
+    class: Drupal\yse_configcanary\Service\NotificationService
+    arguments:
+      - '@config.factory'
+      - '@plugin.manager.mail'
+      - '@http_client'
+      - '@logger.channel.yse_configcanary'
+
+  yse_configcanary.config_form:
+    class: Drupal\yse_configcanary\Form\ConfigStatusCheckForm
+    arguments: ['@config.factory']
+
+  yse_configcanary.subscriber:
+    class: Drupal\yse_configcanary\EventSubscriber\ConfigBackupSubscriber
+    arguments:
+      - '@yse_configcanary.status_manager'
+      - '@yse_configcanary.notification_service'
+      - '@config.factory'
+    tags:
+      - { name: event_subscriber }

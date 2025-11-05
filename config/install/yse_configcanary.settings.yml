@@ -1,0 +1,4 @@
+discovery_mode: cron
+status_folder_path: 'private://config_canary'
+notification_email: ''
+webhook_url: ''
