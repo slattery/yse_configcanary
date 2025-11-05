@@ -1,0 +1,7 @@
+{
+  "name": "slattery/yse_configcanary",
+  "description": "Checks for configuration changes and sends email notifications and webhook calls.",
+  "type": "drupal-custom-module",
+  "minimum-stability": "stable",
+  "prefer-stable": true
+}
